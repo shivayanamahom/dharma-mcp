@@ -61,6 +61,7 @@ final class TemplateFilesTool extends AbstractTemplateTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireSuperUser();
         $context->requireCan('core.manage', 'com_templates', 'view templates');
         $template = $this->templateName($context, $arguments);
 

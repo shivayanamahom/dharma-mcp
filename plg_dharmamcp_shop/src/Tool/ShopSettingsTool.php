@@ -115,7 +115,6 @@ final class ShopSettingsTool extends AbstractEntityTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
-        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         if (!$context->can('core.options', 'com_dharmashop')) {
             $context->requireCan('core.admin', 'com_dharmashop', 'view shop settings');
         }

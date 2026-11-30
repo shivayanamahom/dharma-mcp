@@ -48,7 +48,7 @@ final class FileBackups
             return null;
         }
 
-        $id = gmdate('Ymd-His') . '-' . substr(bin2hex(random_bytes(2)), 0, 4);
+        $id = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(16));
         $dir = self::dir($scope, $relative);
         if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
             throw ToolException::validation('Could not create the backup folder; nothing was changed.');
@@ -77,7 +77,7 @@ final class FileBackups
 
     public static function path(string $scope, string $relative, string $id): string
     {
-        if (!preg_match('/^\d{8}-\d{6}-[0-9a-f]{4}$/', $id)) {
+        if (!preg_match('/^\d{8}-\d{6}-(?:[0-9a-f]{4}|[0-9a-f]{32})$/D', $id)) {
             throw ToolException::validation('Invalid backup id.');
         }
 

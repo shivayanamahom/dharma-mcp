@@ -89,7 +89,7 @@ final class ModulesUpdateTool extends AbstractContentTool
     }
 
     /** @return array<string, mixed> */
-    private function changes(array $arguments, object $row): array
+    private function changes(array $arguments, object $row, ToolContext $context): array
     {
         $changes = [];
         foreach (['title', 'position'] as $field) {
@@ -113,7 +113,7 @@ final class ModulesUpdateTool extends AbstractContentTool
             if (!\is_string($arguments['content'])) {
                 throw ToolException::validation("Parameter 'content' must be a string.");
             }
-            $changes['content'] = $arguments['content'];
+            $changes['content'] = self::filterText($arguments['content'], $context);
         }
         if (\array_key_exists('params', $arguments)) {
             if (!\is_array($arguments['params']) || $arguments['params'] === []) {
@@ -237,7 +237,7 @@ final class ModulesUpdateTool extends AbstractContentTool
         $id = self::requireInt($arguments, 'id');
         $row = ModulesGetTool::row($context, $id);
         $this->authorize($context, $id);
-        $changes = $this->changes($arguments, $row);
+        $changes = $this->changes($arguments, $row, $context);
         $requestedAssignment = $this->menuAssignment($arguments, $context);
         if ($changes === [] && $requestedAssignment === null) {
             throw ToolException::validation('Pass at least one field to change.');
@@ -269,7 +269,7 @@ final class ModulesUpdateTool extends AbstractContentTool
         $id = self::requireInt($arguments, 'id');
         $row = ModulesGetTool::row($context, $id);
         $this->authorize($context, $id);
-        $changes = $this->changes($arguments, $row);
+        $changes = $this->changes($arguments, $row, $context);
         $requestedAssignment = $this->menuAssignment($arguments, $context);
         if ($changes === [] && $requestedAssignment === null) {
             throw ToolException::validation('Pass at least one field to change.');

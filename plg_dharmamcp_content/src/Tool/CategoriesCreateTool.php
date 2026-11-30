@@ -76,7 +76,7 @@ final class CategoriesCreateTool extends AbstractContentTool
             'published' => 0,
             'access' => 1,
             'language' => '*',
-            'description' => self::optionalString($arguments, 'description') ?? '',
+            'description' => self::filterText(self::optionalString($arguments, 'description') ?? '', $context),
             'params' => [],
             'metadata' => [],
         ];

@@ -55,7 +55,6 @@ final class ShopInfoTool extends AbstractShopTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
-        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         $this->services($context);
 
         $products = $context->model('com_dharmashop', 'Products');

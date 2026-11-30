@@ -25,11 +25,6 @@ final class ArticleFields
         }
     }
 
-    public static function filterText(string $html, ToolContext $context): string
-    {
-        return self::withIdentity($context, static fn () => \Joomla\CMS\Component\ComponentHelper::filterText($html));
-    }
-
     public const TYPES = ['text', 'url', 'list'];
 
     public static function model(ToolContext $context): object

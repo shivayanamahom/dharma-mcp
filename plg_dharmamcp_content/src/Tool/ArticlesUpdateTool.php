@@ -128,7 +128,7 @@ final class ArticlesUpdateTool extends AbstractContentTool
         $changes = $this->changes($arguments);
         $this->authorize($context, $article, $changes);
         if (isset($changes['articletext'])) {
-            $changes['articletext'] = ArticleFields::filterText($changes['articletext'], $context);
+            $changes['articletext'] = self::filterText($changes['articletext'], $context);
         }
         if (array_key_exists('com_fields', $changes)) {
             $target = clone $article; $target->catid = $changes['catid'] ?? $article->catid;
@@ -158,7 +158,7 @@ final class ArticlesUpdateTool extends AbstractContentTool
         $changes = $this->changes($arguments);
         $this->authorize($context, $article, $changes);
         if (isset($changes['articletext'])) {
-            $changes['articletext'] = ArticleFields::filterText($changes['articletext'], $context);
+            $changes['articletext'] = self::filterText($changes['articletext'], $context);
         }
         if (array_key_exists('com_fields', $changes)) {
             $target = clone $article; $target->catid = $changes['catid'] ?? $article->catid;

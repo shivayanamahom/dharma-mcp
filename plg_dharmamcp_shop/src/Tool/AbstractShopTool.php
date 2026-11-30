@@ -40,6 +40,8 @@ abstract class AbstractShopTool extends AbstractTool
             throw ToolException::notFound('Dharma Shop (com_dharmashop) is not installed or is disabled on this site.');
         }
 
+        $context->requireCan('core.manage', 'com_dharmashop', 'access the shop');
+
         // Тексты ошибок служб магазина — языковые константы административной части.
         $context->app->getLanguage()->load('com_dharmashop', JPATH_ADMINISTRATOR);
 

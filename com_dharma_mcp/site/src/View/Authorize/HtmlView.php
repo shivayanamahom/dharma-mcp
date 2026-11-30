@@ -42,6 +42,9 @@ class HtmlView extends BaseHtmlView
     public function display($tpl = null): void
     {
         $app = Factory::getApplication();
+        $app->setHeader('X-Frame-Options', 'DENY', true);
+        $app->setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+        $app->setHeader('Cache-Control', 'no-store', true);
         $user = $app->getIdentity();
         $app->getLanguage()->load('com_dharma_mcp', JPATH_ADMINISTRATOR);
 

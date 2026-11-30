@@ -23,7 +23,7 @@ use Joomla\Database\ParameterType;
 final class PluginsSetStateTool extends AbstractSystemTool
 {
     /** Группы, которые нельзя трогать: сбой входа заблокирует доступ к админке. */
-    private const FORBIDDEN_GROUPS = ['authentication'];
+    private const FORBIDDEN_GROUPS = ['authentication', 'multifactorauth'];
 
     public function getName(): string
     {
@@ -38,7 +38,7 @@ final class PluginsSetStateTool extends AbstractSystemTool
     public function getDescription(): string
     {
         return 'Enables or disables one Joomla plugin. DANGEROUS: plugins can change how the whole site works. '
-            . 'Core protected plugins and the authentication group cannot be changed. The user must confirm. Needs a Joomla Super User token.';
+            . 'Core protected plugins and the authentication and multifactor authentication groups cannot be changed. The user must confirm. Needs a Joomla Super User token.';
     }
 
     public function getRequiredScope(): string

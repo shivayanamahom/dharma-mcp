@@ -206,7 +206,7 @@ final class OauthServer
             return false;
         }
         $scheme = strtolower((string) $parts['scheme']);
-        if (\in_array($scheme, ['javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'ftp'], true)) {
+        if (isset($parts['user']) || isset($parts['pass'])) {
             return false;
         }
         if ($scheme === 'https') {
@@ -216,8 +216,9 @@ final class OauthServer
             return \in_array(strtolower((string) ($parts['host'] ?? '')), ['localhost', '127.0.0.1', '[::1]', '::1'], true);
         }
 
-        // Адреса приложений (claude://, cursor://, com.example.app:/...).
-        return (bool) preg_match('/^[a-z][a-z0-9+.\-]*$/', $scheme);
+        // Известные клиенты и схемы приложений в формате reverse DNS.
+        return in_array($scheme, ['claude', 'cursor'], true)
+            || (bool) preg_match('/^(?:[a-z][a-z0-9-]*\.){2,}[a-z][a-z0-9-]*$/D', $scheme);
     }
 
     public function client(string $clientId): ?object
@@ -252,7 +253,7 @@ final class OauthServer
         if ($redirect === '' && \count($registered) === 1) {
             $redirect = (string) $registered[0];
         }
-        if (!\in_array($redirect, $registered, true)) {
+        if (!self::redirectUriAllowed($redirect) || !\in_array($redirect, $registered, true)) {
             throw new OauthException('invalid_request', 'redirect_uri does not match the registered one.', 400, false);
         }
 
