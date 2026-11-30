@@ -14,6 +14,7 @@ namespace Dharma\Plugin\DharmaMcp\Template\Tool;
 
 \defined('_JEXEC') or die;
 
+use Dharma\Component\DharmaMcp\Site\Support\PiiMasker;
 use Dharma\Component\DharmaMcp\Site\Tool\Access;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolContext;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolException;
@@ -108,18 +109,28 @@ final class TemplateStyleGetTool extends AbstractTemplateTool
         return $declared;
     }
 
+    public function masksPersonalData(array $arguments): bool
+    {
+        return false;
+    }
+
     public function execute(array $arguments, ToolContext $context): array
     {
         $context->requireCan('core.manage', 'com_templates', 'view templates');
         $style = self::style($context, self::requireInt($arguments, 'id'));
+
+        $declared = self::declaredParams($context, (string) $style->template);
+        $params = (new Registry((string) $style->params))->toArray();
+        $public = array_intersect_key($params, $declared, array_flip(['phone', 'email', 'address']));
+        $params = $public + PiiMasker::maskArray(array_diff_key($params, $public), $context->piiAllowed(), $context->maskPii());
 
         return [
             'id' => (int) $style->id,
             'template' => (string) $style->template,
             'title' => (string) $style->title,
             'home' => $style->home === '1' || $style->home === 1,
-            'params' => (new Registry((string) $style->params))->toArray(),
-            'declared_params' => array_values(self::declaredParams($context, (string) $style->template)),
+            'params' => PiiMasker::redactSecrets($params),
+            'declared_params' => array_values($declared),
         ];
     }
 }

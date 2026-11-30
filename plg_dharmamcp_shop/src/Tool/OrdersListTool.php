@@ -16,6 +16,7 @@ namespace Dharma\Plugin\DharmaMcp\Shop\Tool;
 
 use Dharma\Component\DharmaMcp\Site\Tool\Access;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolContext;
+use Dharma\Component\DharmaMcp\Site\Tool\ToolException;
 
 final class OrdersListTool extends AbstractShopTool
 {
@@ -50,7 +51,7 @@ final class OrdersListTool extends AbstractShopTool
     {
         return self::schema([
             'status_id' => self::int('Only orders in this status (see shop.info for ids).'),
-            'search' => self::str('Order number, customer name, e-mail or phone; or "id:123".'),
+            'search' => self::str('Use "id:123" to search by id. Order number, customer name, e-mail and phone search requires permission to access personal data.'),
             'customer_id' => self::int('Only orders of this shop customer id.'),
         ] + self::paging());
     }
@@ -60,10 +61,15 @@ final class OrdersListTool extends AbstractShopTool
         $context->requireCan('dharmashop.orders.manage', 'com_dharmashop', 'view orders');
         [$limit, $offset] = $context->page($arguments);
 
+        $search = self::optionalString($arguments, 'search') ?? '';
+        if ($search !== '' && !$context->piiAllowed() && !preg_match('/^id:\s*\d+$/iD', $search)) {
+            throw ToolException::forbidden('Search by order id (id:123) when personal data access is disabled.');
+        }
+
         $page = $this->page($context, 'Orders', [
             'status_id' => self::optionalInt($arguments, 'status_id') ?? 0,
             'customer_id' => self::optionalInt($arguments, 'customer_id') ?? 0,
-            'search' => self::optionalString($arguments, 'search') ?? '',
+            'search' => $search,
         ], $limit, $offset);
 
         $items = [];

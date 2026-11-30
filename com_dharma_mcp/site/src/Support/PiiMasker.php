@@ -175,9 +175,19 @@ final class PiiMasker
 
     public static function sanitizeLogArguments(array $arguments): array
     {
-        $clean = $arguments;
-        unset($clean['password'], $clean['token'], $clean['secret'], $clean['api_key']);
+        return self::maskArray(self::redactSecrets($arguments), false, true);
+    }
 
-        return self::maskArray($clean, false, true);
+    public static function redactSecrets(array $arguments): array
+    {
+        foreach ($arguments as $key => $value) {
+            if (is_string($key) && preg_match('/password|token|secret|api_?key|confirm_code/i', $key)) {
+                $arguments[$key] = '[REDACTED]';
+            } elseif (is_array($value)) {
+                $arguments[$key] = self::redactSecrets($value);
+            }
+        }
+
+        return $arguments;
     }
 }

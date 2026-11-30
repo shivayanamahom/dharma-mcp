@@ -47,7 +47,6 @@ CREATE TABLE IF NOT EXISTS `#__dharma_mcp_confirmations` (
   `token_id` int unsigned NOT NULL,
   `tool_name` varchar(64) NOT NULL,
   `arguments_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `payload_json` mediumtext NOT NULL,
   `confirm_code` varchar(32) NOT NULL,
   `expires_at` datetime NOT NULL,
   `created` datetime NOT NULL,
@@ -91,8 +90,16 @@ CREATE TABLE IF NOT EXISTS `#__dharma_mcp_oauth_refresh` (
   `scopes` text NOT NULL,
   `expires_at` datetime NOT NULL,
   `created` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_refresh` (`refresh_hash`),
   KEY `idx_grant` (`grant_id`),
   KEY `idx_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `#__dharma_mcp_rate` (
+  `bucket` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `minute` int unsigned NOT NULL,
+  `hits` int unsigned NOT NULL,
+  PRIMARY KEY (`bucket`, `minute`),
+  KEY `idx_minute` (`minute`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

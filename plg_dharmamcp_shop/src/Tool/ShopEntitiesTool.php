@@ -60,6 +60,7 @@ final class ShopEntitiesTool extends AbstractEntityTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         if (empty($arguments['entity'])) {
             $kinds = [];
             foreach (EntityCatalog::keys() as $key) {

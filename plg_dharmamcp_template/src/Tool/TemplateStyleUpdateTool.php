@@ -17,7 +17,6 @@ namespace Dharma\Plugin\DharmaMcp\Template\Tool;
 use Dharma\Component\DharmaMcp\Site\Tool\Access;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolContext;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolException;
-use Joomla\CMS\Table\Style;
 use Joomla\Registry\Registry;
 
 final class TemplateStyleUpdateTool extends AbstractTemplateTool
@@ -36,7 +35,7 @@ final class TemplateStyleUpdateTool extends AbstractTemplateTool
     {
         return 'Changes parameters of a template style (colours, logo, layout options) and optionally its title. '
             . 'Only parameters declared by the template are accepted (see template.style_get); values are merged into the existing ones. '
-            . 'If the style is the active one, visitors see the change at once, so the user must confirm.';
+            . 'The user must confirm before any style is changed.';
     }
 
     public function getRequiredScope(): string
@@ -50,6 +49,11 @@ final class TemplateStyleUpdateTool extends AbstractTemplateTool
     }
 
     public function isIdempotent(): bool
+    {
+        return true;
+    }
+
+    public function needsConfirmation(array $arguments, ToolContext $context): bool
     {
         return true;
     }
@@ -122,7 +126,7 @@ final class TemplateStyleUpdateTool extends AbstractTemplateTool
         $style = TemplateStyleGetTool::style($context, self::requireInt($arguments, 'id'));
         $changes = $this->changes($context, $arguments, $style);
 
-        $table = new Style($context->db);
+        $table = $context->table('com_templates', 'Style');
         if (!$table->load((int) $style->id)) {
             throw ToolException::notFound('Template style not found.');
         }

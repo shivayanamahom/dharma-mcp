@@ -21,21 +21,6 @@ final class AuditLogger
         private readonly DatabaseInterface $db
     ) {}
 
-    /** Сколько вызовов сделал токен за последнюю минуту (ограничение частоты запросов). */
-    public function requestsLastMinute(int $tokenId): int
-    {
-        $since = Factory::getDate('-1 minute')->toSql();
-        $query = $this->db->createQuery()
-            ->select('COUNT(*)')
-            ->from($this->db->quoteName('#__dharma_mcp_logs'))
-            ->where($this->db->quoteName('token_id') . ' = :token')
-            ->where($this->db->quoteName('created') . ' >= :since')
-            ->bind(':token', $tokenId, \Joomla\Database\ParameterType::INTEGER)
-            ->bind(':since', $since);
-
-        return (int) $this->db->setQuery($query)->loadResult();
-    }
-
     /** Сколько отклонённых обращений (без действительного токена) записано с адреса за последнюю минуту. */
     public function rejectedFromIpLastMinute(?string $ip): int
     {
@@ -97,6 +82,9 @@ final class AuditLogger
                         $errorMessage = 'Sanatorium guest-data operation failed.';
                     }
                 }
+                if ($toolName === 'orders.list') {
+                    unset($arguments['search']);
+                }
                 // Маскируем пароли, токены и чувствительные PII (email, телефон, адрес) в аргументах
                 $clean = self::shorten(PiiMasker::sanitizeLogArguments($arguments));
                 $argsJson = json_encode($clean, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR);
@@ -142,7 +130,8 @@ final class AuditLogger
             $query = $this->db->createQuery()
                 ->delete($this->db->quoteName('#__dharma_mcp_logs'))
                 ->where($this->db->quoteName('created') . ' < :before')
-                ->bind(':before', $before);
+                ->bind(':before', $before)
+                ->setLimit(500);
             $this->db->setQuery($query)->execute();
 
             // Предел числа записей: самые старые сверх предела удаляются, как бы много вызовов ни было за срок хранения.
@@ -158,6 +147,7 @@ final class AuditLogger
                     $this->db->setQuery(
                         $this->db->createQuery()->delete($this->db->quoteName('#__dharma_mcp_logs'))
                             ->where($this->db->quoteName('id') . ' <= :limit')->bind(':limit', $limit, \Joomla\Database\ParameterType::INTEGER)
+                            ->setLimit(500)
                     )->execute();
                 }
             }

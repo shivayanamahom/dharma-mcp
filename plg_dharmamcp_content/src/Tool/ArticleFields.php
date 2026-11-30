@@ -25,6 +25,11 @@ final class ArticleFields
         }
     }
 
+    public static function filterText(string $html, ToolContext $context): string
+    {
+        return self::withIdentity($context, static fn () => \Joomla\CMS\Component\ComponentHelper::filterText($html));
+    }
+
     public const TYPES = ['text', 'url', 'list'];
 
     public static function model(ToolContext $context): object
@@ -105,11 +110,6 @@ final class ArticleFields
     }
 
     public static function values(object $article, ToolContext $context): array
-    {
-        return self::withIdentity($context, static fn () => self::readValues($article, $context));
-    }
-
-    private static function readValues(object $article, ToolContext $context): array
     {
         $out = [];
         foreach (FieldsHelper::getFields('com_content.article', $article, false) as $field) {

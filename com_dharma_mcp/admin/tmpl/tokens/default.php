@@ -12,11 +12,13 @@ declare(strict_types=1);
 
 \defined('_JEXEC') or die;
 
+use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Layout\LayoutHelper;
 use Joomla\CMS\Router\Route;
 
+$user = Factory::getApplication()->getIdentity();
 $listOrder = $this->escape($this->state->get('list.ordering'));
 $listDirn  = $this->escape($this->state->get('list.direction'));
 ?>
@@ -74,9 +76,11 @@ $listDirn  = $this->escape($this->state->get('list.direction'));
 										<?php echo HTMLHelper::_('grid.id', $i, $item->id); ?>
 									</td>
 									<td>
-										<a href="<?php echo $editLink; ?>" class="fw-bold">
+										<?php if ($item->kind === 'manual' && $user->authorise('core.admin')) : ?>
+											<a href="<?php echo $editLink; ?>" class="fw-bold"><?php echo $this->escape($item->title); ?></a>
+										<?php else : ?>
 											<?php echo $this->escape($item->title); ?>
-										</a>
+										<?php endif; ?>
 									</td>
 									<td>
 										<?php echo $this->escape($item->user_name ?: $item->user_username ?: '—'); ?>
@@ -90,7 +94,7 @@ $listDirn  = $this->escape($this->state->get('list.direction'));
 										<?php endforeach; ?>
 									</td>
 									<td class="text-center">
-										<?php echo HTMLHelper::_('jgrid.published', $item->state, $i, 'tokens.', true); ?>
+										<?php echo HTMLHelper::_('jgrid.published', $item->state, $i, 'tokens.', $user->authorise('core.edit.state', 'com_dharma_mcp') && ($item->kind === 'manual' || (int) $item->state === 1)); ?>
 									</td>
 									<td class="text-center small text-muted">
 										<?php echo $item->last_used_at ? HTMLHelper::_('date', $item->last_used_at, 'Y-m-d H:i') : '—'; ?>

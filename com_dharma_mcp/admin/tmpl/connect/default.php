@@ -11,6 +11,7 @@
 \defined('_JEXEC') or die;
 
 use Dharma\Component\DharmaMcp\Administrator\Helper\McpHelper;
+use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Language\Text;
 use Joomla\CMS\Router\Route;
 
@@ -29,6 +30,12 @@ $newTokenUrl = Route::_('index.php?option=com_dharma_mcp&task=token.add');
 			<p><code class="fs-5 user-select-all"><?php echo $h($this->serverUrl); ?></code></p>
 
 			<h3 class="h6 mt-4"><?php echo Text::_('COM_DHARMA_MCP_CONNECT_CHECKS'); ?></h3>
+			<form method="post" action="<?php echo Route::_('index.php?option=com_dharma_mcp&view=connect'); ?>" class="mb-2">
+				<button type="submit" name="check_endpoints" value="1" class="btn btn-outline-primary">
+					<?php echo Text::_('COM_DHARMA_MCP_CONNECT_RUN_CHECKS'); ?>
+				</button>
+				<?php echo HTMLHelper::_('form.token'); ?>
+			</form>
 			<?php foreach ($this->checks as $check) : ?>
 				<div class="alert alert-<?php echo $check['ok'] ? 'success' : 'warning'; ?> py-2 mb-2">
 					<strong><?php echo $check['ok'] ? '✔' : '✖'; ?> <?php echo $h($check['title']); ?></strong>

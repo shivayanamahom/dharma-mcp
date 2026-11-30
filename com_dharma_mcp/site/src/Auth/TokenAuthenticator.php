@@ -71,6 +71,10 @@ final class TokenAuthenticator
             return AuthResult::failure('The Joomla user of this token is blocked', 403);
         }
 
+        if ($token->kind === 'oauth' && !$user->authorise('core.manage', 'com_dharma_mcp')) {
+            return AuthResult::failure('The Joomla user can no longer access Dharma MCP', 403);
+        }
+
         $scopes = json_decode((string) $token->scopes, true);
         $scopes = \is_array($scopes) ? array_values(array_filter($scopes, 'is_string')) : [];
 

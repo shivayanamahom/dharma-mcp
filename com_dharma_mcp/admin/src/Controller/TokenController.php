@@ -23,6 +23,22 @@ class TokenController extends FormController
     /** Joomla угадывает имя компонента по пространству имён (com_dharmamcp), поэтому оно задано явно. */
     protected $option = 'com_dharma_mcp';
 
+    protected function allowAdd($data = [])
+    {
+        return $this->app->getIdentity()->authorise('core.admin') && parent::allowAdd($data);
+    }
+
+    protected function allowEdit($data = [], $key = 'id')
+    {
+        if (!$this->app->getIdentity()->authorise('core.admin') || !parent::allowEdit($data, $key)) {
+            return false;
+        }
+
+        $table = $this->getModel()->getTable();
+
+        return $table->load((int) ($data[$key] ?? 0)) && $table->kind === 'manual';
+    }
+
     /** Кнопка «Пересоздать» на странице токена: меняет секрет, остальное не трогает; новое значение показывается на странице списка. */
     public function regenerate(): bool
     {

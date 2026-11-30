@@ -46,6 +46,28 @@ abstract class AbstractSystemTool extends AbstractTool
         'lifetime' => 'int',
     ];
 
+    /** Таблицы, закрытые всегда (без префикса). */
+    private const ALWAYS_DENIED = ['users', 'user_keys', 'user_profiles', 'session', 'user_mfa', 'webauthn_credentials', 'privacy_requests',
+        'privacy_consents', 'user_notes', 'messages'];
+
+    /** Таблицы с данными покупателей: закрыты, пока персональные данные не разрешены. */
+    private const PII_TABLES = ['dharmashop_customers', 'dharmashop_orders', 'dharmashop_order_items', 'dharmashop_order_history', 'dharmashop_order_adjustments',
+        'dharmashop_carts', 'dharmashop_cart_items', 'dharmashop_notifications', 'dharmashop_payments', 'dharmashop_favorites', 'dharmashop_favorite_items',
+        'contact_details', 'contact_details_ucm', 'action_logs',
+        'dharmaclinic_certificate_orders', 'dharmaclinic_lead_deliveries', 'dharmaclinic_lead_log', 'dharmaclinic_leads',
+        'dharmaclinic_questions', 'dharmaclinic_review_contacts', 'dharmaclinic_review_log', 'dharmaclinic_reviews',
+        'dharmasanatorium_lead_deliveries', 'dharmasanatorium_lead_log', 'dharmasanatorium_leads',
+        'dharmasanatorium_questions', 'dharmasanatorium_review_contacts', 'dharmasanatorium_review_log', 'dharmasanatorium_reviews'];
+
+    protected static function tableDenied(string $name, ToolContext $context): bool
+    {
+        $name = strtolower($name);
+
+        return str_starts_with($name, 'dharma_mcp_')
+            || in_array($name, self::ALWAYS_DENIED, true)
+            || (!$context->piiAllowed() && in_array($name, self::PII_TABLES, true));
+    }
+
     public function getPack(): string
     {
         return 'system';

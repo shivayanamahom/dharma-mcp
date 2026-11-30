@@ -14,8 +14,6 @@ namespace Dharma\Component\DharmaMcp\Site\Tool;
 
 \defined('_JEXEC') or die;
 
-use Joomla\CMS\Http\HttpFactory;
-
 /**
  * Загрузка картинки в папку изображений сайта для наборов, которые не зависят от магазина (материалы, RadicalMart).
  * Принимает https-адрес или base64, проверяет тип по содержимому, размер и признаки файлов с кодом, кладёт файл в
@@ -161,33 +159,101 @@ final class ImageStore
      *
      * @return array{0: string, 1: string}  содержимое и имя файла из адреса
      */
-    private static function download(string $url): array
+    public static function download(string $url): array
     {
         $parts = parse_url($url);
-        if (!\is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || (isset($parts['port']) && (int) $parts['port'] !== 443)) {
+        if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https'
+            || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['port']) && $parts['port'] !== 443)
+            || preg_match('/[\x00-\x20\\\\]/', $url)) {
             throw ToolException::validation('The address must be a public https address without a login and a custom port.');
         }
 
-        $ips = gethostbynamel((string) $parts['host']) ?: [];
+        if (!function_exists('curl_init')) {
+            throw ToolException::validation('Downloading by URL requires PHP cURL. Upload the image as base64 instead.');
+        }
+
+        $host = strtolower(rtrim($parts['host'], '.'));
+        $literal = trim($host, '[]');
+        $isLiteral = filter_var($literal, FILTER_VALIDATE_IP) !== false;
+        if ($isLiteral) {
+            $ips = [$literal];
+        } else {
+            // DNS-имя в ASCII (IDN в Punycode). Исключаем нестандартные записи числовых IP.
+            if (!filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+                || !preg_match('/\.[a-z][a-z0-9-]*$/D', $host)) {
+                throw ToolException::validation('The address must use a valid public hostname.');
+            }
+            $records = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
+            $ips = [];
+            foreach ($records as $record) {
+                $ip = $record['ip'] ?? $record['ipv6'] ?? null;
+                if (is_string($ip)) {
+                    $ips[] = $ip;
+                }
+            }
+        }
+
         if ($ips === []) {
             throw ToolException::validation('The address could not be resolved.');
         }
         foreach ($ips as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                throw ToolException::validation('The address points to a private network and is refused.');
+            $firstByte = ord(inet_pton($ip)[0]);
+            if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE)
+                || (str_contains($ip, ':') && ($firstByte & 0xe0) !== 0x20)
+                || (!str_contains($ip, ':') && $firstByte >= 224)) {
+                throw ToolException::validation('The address points to a private or reserved network and is refused.');
             }
         }
 
-        try {
-            $response = HttpFactory::getHttp(['follow_location' => false, 'timeout' => 15])->get($url, ['Accept' => 'image/*'], 15);
-        } catch (\Throwable $e) {
-            throw ToolException::validation('The image could not be downloaded: ' . mb_substr($e->getMessage(), 0, 160) . '.');
+        $bytes = '';
+        $tooLarge = false;
+        $target = 'https://' . $host . ($parts['path'] ?? '/');
+        if (isset($parts['query'])) {
+            $target .= '?' . $parts['query'];
+        }
+        $curl = curl_init($target);
+        if ($curl === false) {
+            throw ToolException::validation('The image downloader could not be started.');
+        }
+        $options = [
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROXY => '',
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_HTTPHEADER => ['Accept: image/*'],
+            CURLOPT_WRITEFUNCTION => static function (\CurlHandle $handle, string $chunk) use (&$bytes, &$tooLarge): int {
+                if (strlen($bytes) + strlen($chunk) > self::MAX_BYTES) {
+                    $tooLarge = true;
+
+                    return 0;
+                }
+                $bytes .= $chunk;
+
+                return strlen($chunk);
+            },
+        ];
+        if (!$isLiteral) {
+            // Соединение использует только проверенные IP; имя остаётся для Host и проверки TLS.
+            $addresses = array_map(static fn (string $ip): string => str_contains($ip, ':') ? '[' . $ip . ']' : $ip, array_unique($ips));
+            $options[CURLOPT_RESOLVE] = [$host . ':443:' . implode(',', $addresses)];
+        }
+        if (!curl_setopt_array($curl, $options)) {
+            throw ToolException::validation('The image download could not be configured safely.');
+        }
+        $ok = curl_exec($curl);
+        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+
+        if ($tooLarge) {
+            throw ToolException::validation('The image is larger than 10 MB.');
+        }
+        if ($ok === false || $status !== 200) {
+            throw ToolException::validation('The public https image could not be downloaded.');
         }
 
-        if ((int) $response->getStatusCode() !== 200) {
-            throw ToolException::validation('The image could not be downloaded: the address answered HTTP ' . (int) $response->getStatusCode() . '.');
-        }
-
-        return [(string) $response->getBody(), basename((string) ($parts['path'] ?? ''))];
+        return [$bytes, basename((string) ($parts['path'] ?? ''))];
     }
 }

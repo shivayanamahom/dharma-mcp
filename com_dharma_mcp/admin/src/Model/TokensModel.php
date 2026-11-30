@@ -46,6 +46,7 @@ class TokensModel extends ListModel
         $query->select([
             $db->quoteName('a.id'),
             $db->quoteName('a.title'),
+            $db->quoteName('a.kind'),
             $db->quoteName('a.user_id'),
             $db->quoteName('a.token_prefix'),
             $db->quoteName('a.scopes'),

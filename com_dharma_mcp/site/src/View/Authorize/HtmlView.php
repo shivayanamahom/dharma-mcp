@@ -46,11 +46,15 @@ class HtmlView extends BaseHtmlView
         $app->getLanguage()->load('com_dharma_mcp', JPATH_ADMINISTRATOR);
 
         $params = ComponentHelper::getParams('com_dharma_mcp');
-        if ((int) $params->get('oauth_enabled', 1) !== 1) {
+        if ((int) $params->get('enabled', 1) !== 1 || (int) $params->get('oauth_enabled', 1) !== 1) {
             $this->error = 'COM_DHARMA_MCP_OAUTH_DISABLED';
             parent::display($tpl);
 
             return;
+        }
+
+        if ((int) $params->get('require_https', 1) === 1 && !$app->isSslConnection()) {
+            throw new \RuntimeException('HTTPS is required.', 403);
         }
 
         // Гость сначала входит штатной формой Joomla и возвращается сюда.

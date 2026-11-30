@@ -22,6 +22,7 @@ use Dharma\Component\DharmaMcp\Site\Protocol\JsonRpcRequest;
 use Dharma\Component\DharmaMcp\Site\Protocol\JsonRpcResponse;
 use Dharma\Component\DharmaMcp\Site\Server\McpServer;
 use Dharma\Component\DharmaMcp\Site\Support\Confirmations;
+use Dharma\Component\DharmaMcp\Site\Support\RateLimiter;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolRegistry;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
@@ -30,12 +31,15 @@ use Joomla\Database\DatabaseInterface;
 
 /**
  * Единственная точка входа MCP (Streamable HTTP, JSON-RPC 2.0 поверх POST).
- * Порядок: включён ли сервер → HTTPS → метод → токен → лимит запросов → разбор тела → вызов.
+ * Порядок: включён ли сервер → HTTPS → метод → токен → разбор тела → лимит вызовов → выполнение.
  */
 class DisplayController extends BaseController
 {
     /** Joomla угадывает имя компонента по пространству имён (com_dharmamcp), поэтому оно задано явно. */
     protected $option = 'com_dharma_mcp';
+
+    private const MAX_BODY_BYTES = 16 * 1048576;
+    private const MAX_BATCH_ITEMS = 25;
 
     public function display($cachable = false, $urlparams = [])
     {
@@ -102,29 +106,46 @@ class DisplayController extends BaseController
             );
         }
 
-        $limit = (int) $params->get('rate_limit_minute', 60);
-        if ($limit > 0 && (new AuditLogger($db))->requestsLastMinute((int) $auth->token->id) >= $limit) {
-            header('Retry-After: 30');
-            $this->send(429, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::RATE_LIMITED, 'Too many requests, retry later')));
+        $raw = file_get_contents('php://input', false, null, 0, self::MAX_BODY_BYTES + 1);
+        if (is_string($raw) && strlen($raw) > self::MAX_BODY_BYTES) {
+            $this->send(413, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::INVALID_REQUEST, 'Request body is too large')));
         }
 
-        $raw = file_get_contents('php://input');
-        $payload = \is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : null;
-        if (!\is_array($payload) || $payload === []) {
+        $payload = is_string($raw) ? json_decode($raw) : null;
+        if (json_last_error() !== JSON_ERROR_NONE || !is_string($raw)) {
             $this->send(400, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::PARSE_ERROR, 'Empty or invalid JSON body')));
+        }
+        if (!$payload instanceof \stdClass && (!is_array($payload) || $payload === [])) {
+            $this->send(400, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::INVALID_REQUEST, 'Expected a request object or a nonempty batch')));
+        }
+
+        $isBatch = is_array($payload);
+        $items = $isBatch ? $payload : [$payload];
+        if (count($items) > self::MAX_BATCH_ITEMS) {
+            $this->send(413, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::INVALID_REQUEST, 'Too many items in the batch')));
+        }
+
+        $limiter = new RateLimiter($db);
+        $limit = (int) $params->get('rate_limit_minute', 60);
+        if (!$limiter->reserve('mcp:' . (int) $auth->token->id, $limit, count($items))) {
+            header('Retry-After: ' . (60 - time() % 60));
+            $this->send(429, JsonRpcResponse::error(null, new JsonRpcError(JsonRpcError::RATE_LIMITED, 'Too many requests, retry later')));
         }
 
         $logger = new AuditLogger($db);
         if (random_int(1, 50) === 1) {
             $logger->purge((int) $params->get('log_retention_days', 30), (int) $params->get('log_max_rows', 20000));
-            (new OauthServer($db))->purge();
+            try {
+                (new OauthServer($db))->purge();
+                $limiter->purge();
+            } catch (\Throwable) {
+                // Уборка не должна прерывать вызов клиента.
+            }
         }
 
         $server = new McpServer(ToolRegistry::build($app), $logger, new Confirmations($db), $params, $db, $app);
 
         // Пакетный запрос (массив) поддержан для совместимости со старыми клиентами.
-        $isBatch = array_is_list($payload);
-        $items = $isBatch ? $payload : [$payload];
         $responses = [];
 
         foreach ($items as $item) {
@@ -151,6 +172,7 @@ class DisplayController extends BaseController
 
         $this->discardStrayOutput();
         http_response_code(200);
+        header('Cache-Control: no-store');
         header('Content-Type: application/json; charset=utf-8');
         echo '[' . implode(',', array_map(static fn (JsonRpcResponse $r): string => $r->toJson(), $responses)) . ']';
         $app->close();

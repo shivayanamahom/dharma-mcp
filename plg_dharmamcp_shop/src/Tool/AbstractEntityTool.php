@@ -77,6 +77,22 @@ abstract class AbstractEntityTool extends AbstractShopTool
             );
         }
 
+        $context->requireCan('core.manage', $component, 'access this part of the shop');
+        $permission = match ($def['key']) {
+            'field', 'field_group' => 'dharmashop.fields.manage',
+            'product_group' => 'dharmashop.groups.manage',
+            'promotion' => 'dharmashop.promotions.manage',
+            'shipping_method' => 'dharmashop.shipping.manage',
+            'payment_method' => 'dharmashop.payment.manage',
+            'order_status' => 'dharmashop.statuses.manage',
+            'warehouse' => 'dharmashop.warehouses.manage',
+            'customer' => 'dharmashop.customers.view',
+            default => null,
+        };
+        if ($permission !== null) {
+            $context->requireCan($permission, $component, 'access this kind of record');
+        }
+
         // Поля форм магазина при создании обращаются к документу страницы; в запросе к MCP его нет, поэтому создаётся пустой.
         if ($context->app->getDocument() === null) {
             $context->app->loadDocument(\Joomla\CMS\Factory::getContainer()->get(\Joomla\CMS\Document\FactoryInterface::class)->createDocument('html'));

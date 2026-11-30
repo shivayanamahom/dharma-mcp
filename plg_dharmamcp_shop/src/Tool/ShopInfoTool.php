@@ -55,6 +55,7 @@ final class ShopInfoTool extends AbstractShopTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         $this->services($context);
 
         $products = $context->model('com_dharmashop', 'Products');
@@ -85,7 +86,7 @@ final class ShopInfoTool extends AbstractShopTool
             'joomla_version' => Version::MAJOR_VERSION . '.' . Version::MINOR_VERSION . '.' . Version::PATCH_VERSION,
             'dharma_shop_version' => $version,
             'published_products' => (int) $products->getTotal(),
-            'orders_total' => (int) $orders->getTotal(),
+            'orders_total' => $context->can('dharmashop.orders.manage', 'com_dharmashop') ? (int) $orders->getTotal() : null,
             'order_statuses' => $statuses,
             'mcp' => [
                 'server_mode' => $context->serverMode,

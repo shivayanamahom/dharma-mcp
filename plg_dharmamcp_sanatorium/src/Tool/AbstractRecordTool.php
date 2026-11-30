@@ -226,6 +226,7 @@ abstract class AbstractRecordTool extends AbstractSanatoriumTool
                 'direction', 'service_group' => ['parent_id'],
                 'program', 'offer', 'service' => ['price_periods'],
                 'review' => ['object_type', 'program_id', 'room_id', 'service_id', 'offer_id'],
+                'question' => ['asked', 'answered_by'],
                 default => [],
             };
             if ($type === 'review' && (isset($patch['contact_email']) || isset($patch['contact_phone']))) {

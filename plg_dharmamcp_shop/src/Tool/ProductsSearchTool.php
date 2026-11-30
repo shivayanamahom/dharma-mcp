@@ -59,6 +59,7 @@ final class ProductsSearchTool extends AbstractShopTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         [$limit, $offset] = $context->page($arguments);
 
         $state = self::oneOf($arguments, 'state', ['published', 'unpublished', 'all'], 'all');

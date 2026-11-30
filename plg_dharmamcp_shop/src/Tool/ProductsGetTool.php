@@ -81,6 +81,7 @@ final class ProductsGetTool extends AbstractShopTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         $this->services($context);
         $id = self::requireInt($arguments, 'id');
         $product = self::load($context, $id);

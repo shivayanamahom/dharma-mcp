@@ -91,6 +91,7 @@ final class ProductsExportTool extends AbstractShopTool
 
     public function execute(array $arguments, ToolContext $context): array
     {
+        $context->requireCan('core.manage', 'com_dharmashop', 'view the shop');
         $columns = $arguments['columns'] ?? self::DEFAULT_COLUMNS;
         $columns = array_values(array_unique(array_filter((array) $columns, static fn ($c): bool => \in_array($c, self::COLUMNS, true))));
         if ($columns === []) {

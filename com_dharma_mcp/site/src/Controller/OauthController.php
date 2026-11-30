@@ -17,6 +17,7 @@ namespace Dharma\Component\DharmaMcp\Site\Controller;
 use Dharma\Component\DharmaMcp\Site\Audit\AuditLogger;
 use Dharma\Component\DharmaMcp\Site\Oauth\OauthException;
 use Dharma\Component\DharmaMcp\Site\Oauth\OauthServer;
+use Dharma\Component\DharmaMcp\Site\Support\RateLimiter;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
@@ -60,13 +61,14 @@ class OauthController extends BaseController
             $this->oauthError(new OauthException('access_denied', 'Client registration is disabled on this site.', 403));
         }
 
-        $meta = json_decode((string) file_get_contents('php://input'), true);
+        $this->limitRequests('register', 5);
+        $meta = json_decode($this->readBody(), true);
         try {
             $registered = $this->oauthServer()->register(\is_array($meta) ? $meta : []);
             $this->audit('oauth/register', 'ok', null, ['client_name' => (string) ($registered['client_name'] ?? ''), 'client_id' => (string) ($registered['client_id'] ?? '')]);
             $this->json(201, $registered);
         } catch (OauthException $e) {
-            $this->audit('oauth/register', 'error', $e->getMessage(), ['client_name' => \is_array($meta) ? (string) ($meta['client_name'] ?? '') : '']);
+            $this->audit('oauth/register', 'error', $e->getMessage(), ['client_name' => is_string($meta['client_name'] ?? null) ? $meta['client_name'] : '']);
             $this->oauthError($e);
         }
     }
@@ -79,14 +81,15 @@ class OauthController extends BaseController
             $this->oauthError(new OauthException('invalid_request', 'Use POST.', 405));
         }
 
-        $body = (string) file_get_contents('php://input');
+        $this->limitRequests('token', 60);
+        $body = $this->readBody();
         $params = $_POST;
         if ($params === [] && str_contains((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'json')) {
             $decoded = json_decode($body, true);
             $params = \is_array($decoded) ? $decoded : [];
         }
 
-        $what = ['grant_type' => (string) ($params['grant_type'] ?? ''), 'client_id' => (string) ($params['client_id'] ?? '')];
+        $what = array_filter(array_intersect_key($params, ['grant_type' => true, 'client_id' => true]), 'is_string');
 
         try {
             $issued = $this->oauthServer()->token($params);
@@ -95,12 +98,19 @@ class OauthController extends BaseController
         } catch (OauthException $e) {
             $this->audit('oauth/token', 'error', $e->getMessage(), $what);
             $this->oauthError($e);
+        } catch (\Throwable) {
+            $this->oauthError(new OauthException('server_error', 'The token request could not be completed.', 500));
         }
     }
 
     /** Обработка формы согласия (кнопки «Разрешить» и «Отклонить»). */
     public function consent(): void
     {
+        $this->guard();
+        if ($this->method() !== 'POST') {
+            $this->oauthError(new OauthException('invalid_request', 'Use POST.', 405));
+        }
+
         $app = $this->app;
         $user = $app->getIdentity();
 
@@ -184,9 +194,42 @@ class OauthController extends BaseController
         if ($this->method() === 'OPTIONS') {
             $this->finish(204, '');
         }
-        if ((int) ComponentHelper::getParams('com_dharma_mcp')->get('oauth_enabled', 1) !== 1) {
+        $params = ComponentHelper::getParams('com_dharma_mcp');
+        if ((int) $params->get('enabled', 1) !== 1 || (int) $params->get('oauth_enabled', 1) !== 1) {
             $this->finish(404, '');
         }
+        if ((int) $params->get('require_https', 1) === 1 && !$this->app->isSslConnection()) {
+            $this->oauthError(new OauthException('invalid_request', 'HTTPS is required.', 403));
+        }
+    }
+
+    private function limitRequests(string $endpoint, int $limit): void
+    {
+        $limiter = new RateLimiter(Factory::getContainer()->get(DatabaseInterface::class));
+        if (!$limiter->reserve('oauth:' . $endpoint . ':' . ($_SERVER['REMOTE_ADDR'] ?? ''), $limit)
+            || ($endpoint === 'register' && !$limiter->reserve('oauth:register:global', 30))) {
+            header('Retry-After: ' . (60 - time() % 60));
+            $this->oauthError(new OauthException('temporarily_unavailable', 'Too many requests.', 429));
+        }
+        if (random_int(1, 50) === 1) {
+            try {
+                $limiter->purge();
+                $this->oauthServer()->purge();
+            } catch (\Throwable) {
+                // Уборка не должна прерывать запрос OAuth.
+            }
+        }
+    }
+
+    private function readBody(): string
+    {
+        $limit = 65536;
+        $body = file_get_contents('php://input', false, null, 0, $limit + 1);
+        if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $limit || (is_string($body) && strlen($body) > $limit)) {
+            $this->oauthError(new OauthException('invalid_request', 'Request body is too large.', 413));
+        }
+
+        return (string) $body;
     }
 
     private function cors(): void

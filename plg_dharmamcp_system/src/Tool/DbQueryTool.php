@@ -31,14 +31,6 @@ final class DbQueryTool extends AbstractSystemTool
 
     private const MAX_CELL = 2000;
 
-    /** Таблицы, закрытые всегда (без префикса). */
-    private const ALWAYS_DENIED = ['users', 'user_keys', 'user_profiles', 'session', 'user_mfa', 'webauthn_credentials', 'privacy_requests',
-        'privacy_consents', 'dharma_mcp_tokens', 'dharma_mcp_confirmations', 'dharma_mcp_oauth_clients', 'dharma_mcp_oauth_codes'];
-
-    /** Таблицы с данными покупателей: закрыты, пока персональные данные не разрешены. */
-    private const PII_TABLES = ['dharmashop_customers', 'dharmashop_orders', 'dharmashop_order_items', 'dharmashop_order_history', 'dharmashop_order_adjustments',
-        'dharmashop_carts', 'dharmashop_cart_items', 'dharmashop_notifications', 'dharmashop_payments', 'dharmashop_favorites', 'dharmashop_favorite_items'];
-
     private const FORBIDDEN_PATTERNS = [
         '/\binto\s+(outfile|dumpfile|@)/i' => 'writing query results to files',
         '/\bload_file\s*\(/i' => 'LOAD_FILE',
@@ -46,7 +38,6 @@ final class DbQueryTool extends AbstractSystemTool
         '/\bfor\s+update\b|\block\s+in\s+share\s+mode\b/i' => 'locking reads',
         '/\binformation_schema\.(user_privileges|schema_privileges)|\bmysql\s*\./i' => 'system schemas',
         '/@/' => 'session variables',
-        '/(--|#|\/\*)/' => 'SQL comments',
     ];
 
     public function getName(): string
@@ -105,26 +96,42 @@ final class DbQueryTool extends AbstractSystemTool
         $prefix = $context->db->getPrefix();
         $real = str_replace('#__', $prefix, $sql);
 
+        // Различаем строки и идентификаторы при поиске комментариев. Удвоенные кавычки
+        // однозначны независимо от SQL mode, обратную косую в строках отклоняем.
+        $quoted = <<<'REGEX'
+~'(?:''|[^'\\])*'|"(?:""|[^"\\])*"|`(?:``|[^`])*`~
+REGEX;
+        $syntax = preg_replace($quoted, ' ', $real);
+        if ($syntax === null || strpbrk($syntax, "'\"`") !== false || preg_match('~--|#|/\*~', $syntax)) {
+            throw ToolException::forbidden('SQL comments and ambiguous quoted strings are not allowed.');
+        }
         foreach (self::FORBIDDEN_PATTERNS as $pattern => $what) {
             if (preg_match($pattern, $real)) {
                 throw ToolException::forbidden("The statement uses something that is not allowed ($what).");
             }
         }
 
-        $denied = self::ALWAYS_DENIED;
-        if (!$context->piiAllowed()) {
-            $denied = array_merge($denied, self::PII_TABLES);
-        }
-        foreach ($denied as $table) {
-            if (preg_match('/(?<![A-Za-z0-9_])`?' . preg_quote($prefix . $table, '/') . '`?(?![A-Za-z0-9_])/i', $real)) {
-                throw ToolException::forbidden(
-                    "Table #__$table is not available through db.query"
-                    . (\in_array($table, self::PII_TABLES, true) ? ' because personal data is not allowed for this token or server.' : '.')
-                );
+        preg_match_all('/(?<![A-Za-z0-9_])' . preg_quote($prefix, '/') . '([A-Za-z0-9_]+)/i', $real, $tables);
+        foreach ($tables[1] as $table) {
+            if (self::tableDenied($table, $context)) {
+                throw ToolException::forbidden("Table #__$table is not available through db.query.");
             }
         }
 
         return $real;
+    }
+
+    private static function limitSelect(string $sql, int $limit): string
+    {
+        if (preg_match('/\blimit\s+(?:(\d+)\s*,\s*)?(\d+)(?:\s+offset\s+(\d+))?$/iD', $sql, $match, PREG_OFFSET_CAPTURE | PREG_UNMATCHED_AS_NULL)) {
+            $count = min((int) $match[2][0], $limit);
+            $offset = $match[1][0] ?? $match[3][0];
+            $sql = substr($sql, 0, $match[0][1]) . 'LIMIT ' . $count;
+
+            return $offset === null ? $sql : $sql . ' OFFSET ' . $offset;
+        }
+
+        return $sql . ' LIMIT ' . $limit;
     }
 
     public function execute(array $arguments, ToolContext $context): array
@@ -135,15 +142,21 @@ final class DbQueryTool extends AbstractSystemTool
         $db = $context->db;
 
         $isSelect = (bool) preg_match('/^select\b/i', $sql);
+        $mariaDb = stripos($db->getVersion(), 'mariadb') !== false
+            || (method_exists($db, 'isMariaDb') && $db->isMariaDb());
         if ($isSelect) {
-            // Ограничение времени выполнения на стороне MySQL (миллисекунды).
+            $sql = self::limitSelect($sql, $limit + 1);
+        }
+        if ($mariaDb) {
+            $sql = 'SET STATEMENT max_statement_time=5 FOR ' . $sql;
+        } elseif ($isSelect) {
             $sql = preg_replace('/^select\b/i', 'SELECT /*+ MAX_EXECUTION_TIME(5000) */', $sql, 1) ?? $sql;
         }
 
         $started = microtime(true);
         $db->setQuery('SET SESSION TRANSACTION READ ONLY')->execute();
         try {
-            $db->setQuery($sql, 0, $isSelect ? $limit + 1 : 0);
+            $db->setQuery($sql);
             $rows = $db->loadAssocList() ?: [];
         } catch (\Throwable $e) {
             throw ToolException::validation('The database rejected the statement: ' . mb_substr(strip_tags($e->getMessage()), 0, 300));

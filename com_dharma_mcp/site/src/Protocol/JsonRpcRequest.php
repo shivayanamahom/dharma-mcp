@@ -20,15 +20,19 @@ final class JsonRpcRequest
 
     public static function fromRaw(string $raw): self
     {
-        $data = json_decode($raw, true);
-        if (!is_array($data) || ($data['jsonrpc'] ?? '') !== '2.0' || empty($data['method'])) {
+        $data = json_decode($raw);
+        $id = $data->id ?? null;
+        if (!$data instanceof \stdClass || ($data->jsonrpc ?? '') !== '2.0'
+            || !is_string($data->method ?? null) || $data->method === ''
+            || ($id !== null && !is_string($id) && !is_int($id))) {
             throw new \InvalidArgumentException('Invalid JSON-RPC 2.0 payload', JsonRpcError::INVALID_REQUEST);
         }
 
-        return new self(
-            $data['id'] ?? null,
-            (string) $data['method'],
-            is_array($data['params'] ?? null) ? $data['params'] : []
-        );
+        $params = json_decode($raw, true)['params'] ?? [];
+        if (!is_array($params)) {
+            throw new \InvalidArgumentException('Invalid JSON-RPC parameters', JsonRpcError::INVALID_REQUEST);
+        }
+
+        return new self($id, $data->method, $params);
     }
 }

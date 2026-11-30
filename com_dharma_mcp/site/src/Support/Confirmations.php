@@ -31,7 +31,7 @@ final class Confirmations
     /**
      * @return array{code: string, expires_in: int}
      */
-    public function issue(int $tokenId, string $tool, array $arguments, array $preview): array
+    public function issue(int $tokenId, string $tool, array $arguments): array
     {
         $this->purge();
 
@@ -40,16 +40,14 @@ final class Confirmations
         $now = Factory::getDate();
         $created = $now->toSql();
         $expires = (clone $now)->modify('+' . self::TTL_SECONDS . ' seconds')->toSql();
-        $payload = json_encode($preview, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '{}';
 
         $query = $this->db->createQuery()
             ->insert($this->db->quoteName('#__dharma_mcp_confirmations'))
-            ->columns($this->db->quoteName(['token_id', 'tool_name', 'arguments_hash', 'payload_json', 'confirm_code', 'expires_at', 'created']))
-            ->values(':token, :tool, :hash, :payload, :code, :expires, :created')
+            ->columns($this->db->quoteName(['token_id', 'tool_name', 'arguments_hash', 'confirm_code', 'expires_at', 'created']))
+            ->values(':token, :tool, :hash, :code, :expires, :created')
             ->bind(':token', $tokenId, ParameterType::INTEGER)
             ->bind(':tool', $tool)
             ->bind(':hash', $hash)
-            ->bind(':payload', $payload)
             ->bind(':code', $code)
             ->bind(':expires', $expires)
             ->bind(':created', $created);
@@ -66,8 +64,7 @@ final class Confirmations
         $now = Factory::getDate()->toSql();
 
         $query = $this->db->createQuery()
-            ->select($this->db->quoteName('id'))
-            ->from($this->db->quoteName('#__dharma_mcp_confirmations'))
+            ->delete($this->db->quoteName('#__dharma_mcp_confirmations'))
             ->where($this->db->quoteName('confirm_code') . ' = :code')
             ->where($this->db->quoteName('token_id') . ' = :token')
             ->where($this->db->quoteName('tool_name') . ' = :tool')
@@ -78,19 +75,9 @@ final class Confirmations
             ->bind(':tool', $tool)
             ->bind(':hash', $hash)
             ->bind(':now', $now);
-        $id = (int) $this->db->setQuery($query)->loadResult();
+        $this->db->setQuery($query)->execute();
 
-        if ($id === 0) {
-            return false;
-        }
-
-        $delete = $this->db->createQuery()
-            ->delete($this->db->quoteName('#__dharma_mcp_confirmations'))
-            ->where($this->db->quoteName('id') . ' = :id')
-            ->bind(':id', $id, ParameterType::INTEGER);
-        $this->db->setQuery($delete)->execute();
-
-        return true;
+        return $this->db->getAffectedRows() === 1;
     }
 
     /** Хэш аргументов без самого кода подтверждения; порядок ключей не важен. */
@@ -121,7 +108,8 @@ final class Confirmations
         $query = $this->db->createQuery()
             ->delete($this->db->quoteName('#__dharma_mcp_confirmations'))
             ->where($this->db->quoteName('expires_at') . ' < :now')
-            ->bind(':now', $now);
+            ->bind(':now', $now)
+            ->setLimit(500);
         $this->db->setQuery($query)->execute();
     }
 }

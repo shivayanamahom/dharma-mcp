@@ -48,6 +48,11 @@ final class OrdersSetStatusTool extends AbstractShopTool
         return Access::Write;
     }
 
+    public function needsConfirmation(array $arguments, ToolContext $context): bool
+    {
+        return true;
+    }
+
     public function getInputSchema(): array
     {
         return self::schema([

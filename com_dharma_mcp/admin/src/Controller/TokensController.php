@@ -35,7 +35,7 @@ class TokensController extends AdminController
 
         $ids = array_values(array_filter(array_map('intval', (array) $this->input->get('cid', [], 'array'))));
 
-        if (!$this->app->getIdentity()->authorise('core.edit', 'com_dharma_mcp')) {
+        if (!$this->app->getIdentity()->authorise('core.admin')) {
             $this->setMessage(Text::_('JLIB_APPLICATION_ERROR_EDIT_NOT_PERMITTED'), 'error');
         } elseif (\count($ids) !== 1) {
             $this->setMessage(Text::_('COM_DHARMA_MCP_TOKEN_REGENERATE_ONE'), 'warning');

@@ -265,7 +265,7 @@ final class McpServer
 
                     return $this->errorResult($e);
                 }
-                $issued = $this->confirmations->issue($tokenId, $toolName, $arguments, $preview);
+                $issued = $this->confirmations->issue($tokenId, $toolName, $arguments);
 
                 $payload = [
                     'status' => 'confirmation_required',

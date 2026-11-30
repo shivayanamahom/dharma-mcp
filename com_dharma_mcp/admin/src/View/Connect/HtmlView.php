@@ -15,7 +15,9 @@ namespace Dharma\Component\DharmaMcp\Administrator\View\Connect;
 \defined('_JEXEC') or die;
 
 use Dharma\Component\DharmaMcp\Administrator\Helper\McpHelper;
+use Joomla\CMS\Factory;
 use Joomla\CMS\Language\Text;
+use Joomla\CMS\Session\Session;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 use Joomla\CMS\Toolbar\ToolbarHelper;
 
@@ -34,7 +36,9 @@ class HtmlView extends BaseHtmlView
     public function display($tpl = null): void
     {
         $this->serverUrl = McpHelper::serverUrl();
-        $this->checks = McpHelper::checkEndpoints();
+        if (Factory::getApplication()->getInput()->post->getBool('check_endpoints') && Session::checkToken('post')) {
+            $this->checks = McpHelper::checkEndpoints();
+        }
 
         ToolbarHelper::title(Text::_('COM_DHARMA_MCP_CONNECT_TITLE'), 'link');
 

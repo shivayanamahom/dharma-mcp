@@ -166,7 +166,10 @@ final class OauthServer
             throw new OauthException('temporarily_unavailable', 'Too many registered clients; try again later.', 503);
         }
 
-        $name = trim((string) ($meta['client_name'] ?? 'MCP client'));
+        if (isset($meta['client_name']) && !is_string($meta['client_name'])) {
+            throw new OauthException('invalid_client_metadata', 'client_name must be a string.');
+        }
+        $name = trim($meta['client_name'] ?? 'MCP client');
         $name = mb_substr($name !== '' ? strip_tags($name) : 'MCP client', 0, 120);
         $clientId = 'dhmcp_c_' . bin2hex(random_bytes(16));
         $created = Factory::getDate()->toSql();
@@ -328,17 +331,35 @@ final class OauthServer
      */
     public function token(array $p): array
     {
+        foreach (['grant_type', 'client_id', 'code', 'code_verifier', 'redirect_uri', 'refresh_token'] as $key) {
+            if (isset($p[$key]) && !is_string($p[$key])) {
+                throw new OauthException('invalid_request', "$key must be a string.");
+            }
+        }
         $grant = (string) ($p['grant_type'] ?? '');
         $clientId = (string) ($p['client_id'] ?? '');
         if ($clientId === '' || !$this->client($clientId)) {
             throw new OauthException('invalid_client', 'Unknown client.', 401);
         }
 
-        return match ($grant) {
-            'authorization_code' => $this->exchangeCode($clientId, $p),
-            'refresh_token' => $this->refresh($clientId, $p),
-            default => throw new OauthException('unsupported_grant_type', 'Use authorization_code or refresh_token.'),
-        };
+        $this->db->transactionStart();
+        try {
+            $tokens = match ($grant) {
+                'authorization_code' => $this->exchangeCode($clientId, $p),
+                'refresh_token' => $this->refresh($clientId, $p),
+                default => throw new OauthException('unsupported_grant_type', 'Use authorization_code or refresh_token.'),
+            };
+            $this->db->transactionCommit();
+        } catch (\Throwable $error) {
+            $this->db->transactionRollback();
+            throw $error;
+        }
+
+        if ($tokens === null) {
+            throw new OauthException('invalid_grant', 'The refresh token was already used and the grant has been revoked.');
+        }
+
+        return $tokens;
     }
 
     private function exchangeCode(string $clientId, array $p): array
@@ -358,15 +379,6 @@ final class OauthServer
             ->bind(':hash', $hash);
         $row = $this->db->setQuery($query)->loadObject();
 
-        // Код одноразовый: удаляем при любой попытке обмена, даже неудачной.
-        if ($row) {
-            $delete = $this->db->createQuery()
-                ->delete($this->db->quoteName('#__dharma_mcp_oauth_codes'))
-                ->where($this->db->quoteName('id') . ' = :id')
-                ->bind(':id', $row->id, ParameterType::INTEGER);
-            $this->db->setQuery($delete)->execute();
-        }
-
         if (!$row || $row->expires_at < $now || !hash_equals((string) $row->client_id, $clientId)) {
             throw new OauthException('invalid_grant', 'The authorization code is invalid or expired.');
         }
@@ -379,13 +391,20 @@ final class OauthServer
             throw new OauthException('invalid_grant', 'PKCE verification failed.');
         }
 
+        $user = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById((int) $row->user_id);
+        if (!$user || (int) $user->id === 0 || (int) $user->block === 1
+            || !$user->authorise('core.manage', 'com_dharma_mcp')) {
+            throw new OauthException('invalid_grant', 'The user of this authorization is no longer available.');
+        }
+
+        $this->consumeCode((int) $row->id);
         $scopes = json_decode((string) $row->scopes, true) ?: [];
 
         // Грант — одна выданная пользователем авторизация: связывает токены доступа и обновления для отзыва.
         return $this->issueTokens($clientId, (int) $row->user_id, $scopes, bin2hex(random_bytes(8)));
     }
 
-    private function refresh(string $clientId, array $p): array
+    private function refresh(string $clientId, array $p): ?array
     {
         $refresh = (string) ($p['refresh_token'] ?? '');
         if ($refresh === '') {
@@ -394,63 +413,62 @@ final class OauthServer
 
         $hash = hash('sha256', $refresh);
         $now = Factory::getDate()->toSql();
-        $query = $this->db->createQuery()
-            ->select('*')
-            ->from($this->db->quoteName('#__dharma_mcp_oauth_refresh'))
-            ->where($this->db->quoteName('refresh_hash') . ' = :hash')
-            ->bind(':hash', $hash);
-        $row = $this->db->setQuery($query)->loadObject();
-
-        // Вращение: использованный токен обновления погашается всегда.
-        if ($row) {
-            $delete = $this->db->createQuery()
-                ->delete($this->db->quoteName('#__dharma_mcp_oauth_refresh'))
-                ->where($this->db->quoteName('id') . ' = :id')
-                ->bind(':id', $row->id, ParameterType::INTEGER);
-            $this->db->setQuery($delete)->execute();
-        }
+        $table = $this->db->quoteName('#__dharma_mcp_oauth_refresh');
+        $row = $this->db->setQuery('SELECT * FROM ' . $table . ' WHERE refresh_hash = '
+            . $this->db->quote($hash) . ' FOR UPDATE')->loadObject();
 
         if (!$row || $row->expires_at < $now || !hash_equals((string) $row->client_id, $clientId)) {
             throw new OauthException('invalid_grant', 'The refresh token is invalid or expired.');
         }
 
-        // Отзыв: если администратор отключил или удалил токен этого гранта, обновлять нечего.
-        $grant = (string) $row->grant_id;
-        $lookup = $this->db->createQuery()
-            ->select($this->db->quoteName('state'))
-            ->from($this->db->quoteName('#__dharma_mcp_tokens'))
-            ->where($this->db->quoteName('grant_id') . ' = :grant')
-            ->order($this->db->quoteName('id') . ' DESC')
-            ->bind(':grant', $grant);
-        $state = $this->db->setQuery($lookup, 0, 1)->loadResult();
-        if ($state === null || (int) $state !== 1) {
-            $this->revokeGrant($grant);
-            throw new OauthException('invalid_grant', 'This authorization was revoked.');
+        if ($row->used_at !== null) {
+            $this->revokeGrant((string) $row->grant_id);
+
+            return null;
         }
 
+        $used = $this->db->createQuery()
+            ->update($table)
+            ->set('used_at = :now')
+            ->where('id = :id')
+            ->bind(':now', $now)
+            ->bind(':id', $row->id, ParameterType::INTEGER);
+        $this->db->setQuery($used)->execute();
+
         $user = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById((int) $row->user_id);
-        if (!$user || (int) $user->id === 0 || (int) $user->block === 1) {
-            $this->revokeGrant($grant);
+        if (!$user || (int) $user->id === 0 || (int) $user->block === 1
+            || !$user->authorise('core.manage', 'com_dharma_mcp')) {
             throw new OauthException('invalid_grant', 'The user of this authorization is no longer available.');
         }
 
-        return $this->issueTokens($clientId, (int) $row->user_id, json_decode((string) $row->scopes, true) ?: [], $grant);
+        return $this->issueTokens(
+            $clientId,
+            (int) $row->user_id,
+            json_decode((string) $row->scopes, true) ?: [],
+            (string) $row->grant_id,
+            true
+        );
+    }
+
+    private function consumeCode(int $id): void
+    {
+        $delete = $this->db->createQuery()
+            ->delete($this->db->quoteName('#__dharma_mcp_oauth_codes'))
+            ->where($this->db->quoteName('id') . ' = :id')
+            ->bind(':id', $id, ParameterType::INTEGER);
+        $this->db->setQuery($delete)->execute();
+        if ($this->db->getAffectedRows() !== 1) {
+            throw new OauthException('invalid_grant', 'This credential has already been used.');
+        }
     }
 
     /** Создаёт токен доступа (строка в таблице токенов) и новый токен обновления. */
-    private function issueTokens(string $clientId, int $userId, array $scopes, string $grantId): array
+    private function issueTokens(string $clientId, int $userId, array $scopes, string $grantId, bool $rotate = false): array
     {
         $access = 'dhmcp_at_' . bin2hex(random_bytes(24));
         $refresh = 'dhmcp_rt_' . bin2hex(random_bytes(32));
         $now = Factory::getDate();
         $created = $now->toSql();
-
-        // У гранта остаётся один токен доступа (последний): в нём же хранится признак отзыва.
-        $cleanup = $this->db->createQuery()
-            ->delete($this->db->quoteName('#__dharma_mcp_tokens'))
-            ->where($this->db->quoteName('grant_id') . ' = :grant')
-            ->bind(':grant', $grantId);
-        $this->db->setQuery($cleanup)->execute();
 
         $client = $this->client($clientId);
         $row = (object) [
@@ -469,7 +487,26 @@ final class OauthServer
             'created_by' => $userId,
             'params' => '{}',
         ];
-        $this->db->insertObject('#__dharma_mcp_tokens', $row);
+        if ($rotate) {
+            // Сохраняем ID и состояние строки: отзыв администратором и ротация меняют одну запись.
+            $update = $this->db->createQuery()
+                ->update($this->db->quoteName('#__dharma_mcp_tokens'))
+                ->set($this->db->quoteName('token_hash') . ' = :hash')
+                ->set($this->db->quoteName('token_prefix') . ' = :prefix')
+                ->set($this->db->quoteName('expires_at') . ' = :expires')
+                ->where($this->db->quoteName('grant_id') . ' = :grant')
+                ->where($this->db->quoteName('state') . ' = 1')
+                ->bind(':hash', $row->token_hash)
+                ->bind(':prefix', $row->token_prefix)
+                ->bind(':expires', $row->expires_at)
+                ->bind(':grant', $grantId);
+            $this->db->setQuery($update)->execute();
+            if ($this->db->getAffectedRows() !== 1) {
+                throw new OauthException('invalid_grant', 'This authorization was revoked.');
+            }
+        } else {
+            $this->db->insertObject('#__dharma_mcp_tokens', $row);
+        }
 
         // insertObject() принимает объект по ссылке: нужна переменная, а не литерал.
         $refreshRow = (object) [
@@ -501,12 +538,14 @@ final class OauthServer
     }
 
     /** Отзыв гранта целиком: токены обновления и доступа. */
-    public function revokeGrant(string $grantId): void
+    private function revokeGrant(string $grantId): void
     {
-        foreach (['#__dharma_mcp_oauth_refresh', '#__dharma_mcp_tokens'] as $table) {
-            $q = $this->db->createQuery()->delete($this->db->quoteName($table))->where($this->db->quoteName('grant_id') . ' = :grant')->bind(':grant', $grantId);
-            $this->db->setQuery($q)->execute();
-        }
+        $query = $this->db->createQuery()
+            ->update($this->db->quoteName('#__dharma_mcp_tokens'))
+            ->set('state = 0')
+            ->where('grant_id = :grant')
+            ->bind(':grant', $grantId);
+        $this->db->setQuery($query)->execute();
     }
 
     /** Уборка: просроченные коды, токены обновления, токены доступа OAuth и давно не использованные клиенты. */
@@ -516,30 +555,28 @@ final class OauthServer
         $dayAgo = Factory::getDate('-1 day')->toSql();
         $monthAgo = Factory::getDate('-30 days')->toSql();
 
-        foreach ([
-            ['#__dharma_mcp_oauth_codes', 'expires_at', $now],
-            ['#__dharma_mcp_oauth_refresh', 'expires_at', $now],
-        ] as [$table, $column, $limit]) {
-            $q = $this->db->createQuery()->delete($this->db->quoteName($table))->where($this->db->quoteName($column) . ' < :limit')->bind(':limit', $limit);
-            $this->db->setQuery($q)->execute();
+        foreach (['#__dharma_mcp_oauth_codes', '#__dharma_mcp_oauth_refresh'] as $table) {
+            $this->db->setQuery('DELETE FROM ' . $this->db->quoteName($table)
+                . ' WHERE expires_at < ' . $this->db->quote($now)
+                . ' ORDER BY expires_at LIMIT 500')->execute();
         }
 
         $q = $this->db->createQuery()
             ->delete($this->db->quoteName('#__dharma_mcp_tokens'))
             ->where($this->db->quoteName('kind') . ' = ' . $this->db->quote('oauth'))
-            ->where($this->db->quoteName('expires_at') . ' < :limit')
             // Токен гранта с действующим токеном обновления хранит признак отзыва, его не удаляем.
             ->where('(' . $this->db->quoteName('grant_id') . ' IS NULL OR ' . $this->db->quoteName('grant_id')
-                . ' NOT IN (SELECT ' . $this->db->quoteName('grant_id') . ' FROM ' . $this->db->quoteName('#__dharma_mcp_oauth_refresh') . '))')
-            ->bind(':limit', $dayAgo);
+                . ' NOT IN (SELECT ' . $this->db->quoteName('grant_id') . ' FROM ' . $this->db->quoteName('#__dharma_mcp_oauth_refresh')
+                . ' WHERE used_at IS NULL))')
+            ->where('expires_at < ' . $this->db->quote($dayAgo))
+            ->setLimit(500);
         $this->db->setQuery($q)->execute();
 
         $q = $this->db->createQuery()
             ->delete($this->db->quoteName('#__dharma_mcp_oauth_clients'))
-            ->where($this->db->quoteName('created') . ' < :limit')
-            ->where('(' . $this->db->quoteName('last_used') . ' IS NULL OR ' . $this->db->quoteName('last_used') . ' < :limit2)')
-            ->bind(':limit', $monthAgo)
-            ->bind(':limit2', $monthAgo);
+            ->where('(last_used IS NULL AND created < ' . $this->db->quote($dayAgo)
+                . ' OR last_used < ' . $this->db->quote($monthAgo) . ')')
+            ->setLimit(500);
         $this->db->setQuery($q)->execute();
     }
 }

@@ -15,11 +15,11 @@ namespace Dharma\Plugin\DharmaMcp\Shop\Tool;
 \defined('_JEXEC') or die;
 
 use Dharma\Component\DharmaMcp\Site\Tool\Access;
+use Dharma\Component\DharmaMcp\Site\Tool\ImageStore;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolContext;
 use Dharma\Component\DharmaMcp\Site\Tool\ToolException;
 use Dharma\Component\DharmaShop\Administrator\Image\ImageUploader;
 use Joomla\CMS\Component\ComponentHelper;
-use Joomla\CMS\Http\HttpFactory;
 use Joomla\CMS\Language\Text;
 
 /**
@@ -30,7 +30,6 @@ use Joomla\CMS\Language\Text;
 final class ImageUploadTool extends AbstractEntityTool
 {
     private const FOLDERS = ['products', 'categories', 'gallery', 'common', 'seo', 'icons'];
-    private const MAX_BYTES = 10 * 1048576;
 
     public function getName(): string
     {
@@ -95,7 +94,7 @@ final class ImageUploadTool extends AbstractEntityTool
         $folder = $this->folder($arguments);
 
         if (!empty($arguments['url'])) {
-            [$bytes, $name] = $this->download((string) $arguments['url']);
+            [$bytes, $name] = ImageStore::download((string) $arguments['url']);
         } elseif (!empty($arguments['base64'])) {
             $bytes = base64_decode((string) $arguments['base64'], true);
             if ($bytes === false || $bytes === '') {
@@ -107,7 +106,7 @@ final class ImageUploadTool extends AbstractEntityTool
         }
 
         $name = self::fileName((string) ($arguments['filename'] ?? $name), $bytes);
-        if (\strlen($bytes) > self::MAX_BYTES) {
+        if (\strlen($bytes) > ImageStore::MAX_BYTES) {
             throw ToolException::validation('The image is larger than 10 MB.');
         }
 
@@ -138,42 +137,5 @@ final class ImageUploadTool extends AbstractEntityTool
         }
 
         return substr($base, 0, 60) . '.' . $extension;
-    }
-
-    /**
-     * Скачивание по https с защитой от обращения к внутренним адресам: имя узла должно указывать на публичные адреса,
-     * перенаправления не выполняются.
-     *
-     * @return array{0: string, 1: string}  содержимое и имя файла из адреса
-     */
-    private function download(string $url): array
-    {
-        $parts = parse_url($url);
-        if (!\is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || (isset($parts['port']) && (int) $parts['port'] !== 443)) {
-            throw ToolException::validation('The address must be a public https address without a login and a custom port.');
-        }
-
-        $ips = gethostbynamel((string) $parts['host']) ?: [];
-        if ($ips === []) {
-            throw ToolException::validation('The address could not be resolved.');
-        }
-        foreach ($ips as $ip) {
-            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                throw ToolException::validation('The address points to a private network and is refused.');
-            }
-        }
-
-        try {
-            $http = HttpFactory::getHttp(['follow_location' => false, 'timeout' => 15]);
-            $response = $http->get($url, ['Accept' => 'image/*'], 15);
-        } catch (\Throwable $e) {
-            throw ToolException::validation('The image could not be downloaded: ' . mb_substr($e->getMessage(), 0, 160) . '.');
-        }
-
-        if ((int) $response->getStatusCode() !== 200) {
-            throw ToolException::validation('The image could not be downloaded: the address answered HTTP ' . (int) $response->getStatusCode() . '.');
-        }
-
-        return [(string) $response->getBody(), basename((string) ($parts['path'] ?? ''))];
     }
 }

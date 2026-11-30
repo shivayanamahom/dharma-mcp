@@ -70,11 +70,11 @@ class HtmlView extends BaseHtmlView
 
         $user = Factory::getApplication()->getIdentity();
 
-        if ($user->authorise('core.create', 'com_dharma_mcp')) {
+        if ($user->authorise('core.admin')) {
             ToolbarHelper::addNew('token.add');
         }
 
-        if ($user->authorise('core.edit', 'com_dharma_mcp')) {
+        if ($user->authorise('core.admin')) {
             ToolbarHelper::editList('token.edit');
             Toolbar::getInstance()->confirmButton('regenerate', 'COM_DHARMA_MCP_TOKEN_REGENERATE', 'tokens.regenerate')
                 ->message('COM_DHARMA_MCP_TOKEN_REGENERATE_CONFIRM')->icon('icon-refresh')->listCheck(true);

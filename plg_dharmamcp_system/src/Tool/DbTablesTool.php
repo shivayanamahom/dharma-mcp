@@ -66,6 +66,9 @@ final class DbTablesTool extends AbstractSystemTool
             if (!preg_match('/^[A-Za-z0-9_]+$/', $real) || !str_starts_with($real, $prefix)) {
                 throw ToolException::validation('Use a table name of this site, for example "#__content".');
             }
+            if (self::tableDenied(substr($real, strlen($prefix)), $context)) {
+                throw ToolException::forbidden('This table is not available through db.tables.');
+            }
             $columns = [];
             foreach ($db->setQuery('SHOW COLUMNS FROM ' . $db->quoteName($real))->loadAssocList() as $c) {
                 $columns[] = ['name' => $c['Field'], 'type' => $c['Type'], 'null' => $c['Null'] === 'YES', 'key' => $c['Key'] ?: null, 'default' => $c['Default']];
@@ -79,7 +82,9 @@ final class DbTablesTool extends AbstractSystemTool
         $rows = [];
         foreach ($db->setQuery('SHOW TABLE STATUS')->loadAssocList() as $t) {
             $name = (string) $t['Name'];
-            if (!str_starts_with($name, $prefix) || ($search !== '' && !str_contains(strtolower($name), $search))) {
+            if (!str_starts_with($name, $prefix)
+                || self::tableDenied(substr($name, strlen($prefix)), $context)
+                || ($search !== '' && !str_contains(strtolower($name), $search))) {
                 continue;
             }
             $rows[] = [
