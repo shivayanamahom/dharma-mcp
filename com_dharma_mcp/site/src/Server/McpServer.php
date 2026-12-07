@@ -251,55 +251,74 @@ final class McpServer
         $this->ensureDocument();
         $context = new ToolContext($auth, $this->params, $this->db, $this->app, $this->mode());
 
-        if ($this->needsConfirmation($tool, $arguments, $context)) {
-            $tokenId = (int) ($auth->token->id ?? 0);
-            $accepted = $confirmCode !== null && $this->confirmations->consume($tokenId, $toolName, $arguments, $confirmCode);
-
-            if (!$accepted) {
-                $status = 'confirm';
-                try {
-                    $preview = $tool->preview($arguments, $context) ?? ['arguments' => $arguments];
-                } catch (ToolException $e) {
-                    $errorMessage = $e->getMessage();
-                    $status = 'error';
-
-                    return $this->errorResult($e);
-                }
-                $issued = $this->confirmations->issue($tokenId, $toolName, $arguments);
-
-                $payload = [
-                    'status' => 'confirmation_required',
-                    'tool' => $toolName,
-                    'access' => $tool->getAccess()->value,
-                    'preview' => $preview,
-                    'confirm_code' => $issued['code'],
-                    'expires_in_seconds' => $issued['expires_in'],
-                    'instruction' => 'Nothing has been changed yet. Show this preview to the user. Only if the user agrees, call this tool again '
-                        . 'with exactly the same arguments plus confirm_code.',
-                ];
-                if ($confirmCode !== null) {
-                    $payload['note'] = 'The confirm_code you sent was invalid, expired or did not match the arguments.';
-                }
-
-                return $this->okResult($payload, $context, $this->masks($tool, $arguments));
-            }
+        // Часть API Joomla (ComponentHelper::filterText(), FieldsHelper) берёт пользователя через устаревший
+        // Factory::getUser() из сессии. Подставляем пользователя токена только на время вызова инструмента и
+        // всегда возвращаем прежнее значение, чтобы запрос с Bearer-токеном не менял сессию браузера.
+        $session = $auth->user !== null ? $this->app->getSession() : null;
+        $previousUser = $session?->get('user');
+        if ($session !== null) {
+            $session->set('user', $auth->user);
         }
 
         try {
-            return $this->okResult($tool->execute($arguments, $context), $context, $this->masks($tool, $arguments));
-        } catch (ToolException $e) {
-            $status = 'error';
-            $errorMessage = $e->getMessage();
+            if ($this->needsConfirmation($tool, $arguments, $context)) {
+                $tokenId = (int) ($auth->token->id ?? 0);
+                $accepted = $confirmCode !== null && $this->confirmations->consume($tokenId, $toolName, $arguments, $confirmCode);
 
-            return $this->errorResult($e);
-        } catch (\Throwable $e) {
-            $status = 'error';
-            $errorMessage = $e::class . ': ' . $e->getMessage();
+                if (!$accepted) {
+                    $status = 'confirm';
+                    try {
+                        $preview = $tool->preview($arguments, $context) ?? ['arguments' => $arguments];
+                    } catch (ToolException $e) {
+                        $errorMessage = $e->getMessage();
+                        $status = 'error';
 
-            return [
-                'content' => [['type' => 'text', 'text' => 'Internal error while running the tool. Details are in the Dharma MCP audit log.']],
-                'isError' => true,
-            ];
+                        return $this->errorResult($e);
+                    }
+                    $issued = $this->confirmations->issue($tokenId, $toolName, $arguments);
+
+                    $payload = [
+                        'status' => 'confirmation_required',
+                        'tool' => $toolName,
+                        'access' => $tool->getAccess()->value,
+                        'preview' => $preview,
+                        'confirm_code' => $issued['code'],
+                        'expires_in_seconds' => $issued['expires_in'],
+                        'instruction' => 'Nothing has been changed yet. Show this preview to the user. Only if the user agrees, call this tool again '
+                            . 'with exactly the same arguments plus confirm_code.',
+                    ];
+                    if ($confirmCode !== null) {
+                        $payload['note'] = 'The confirm_code you sent was invalid, expired or did not match the arguments.';
+                    }
+
+                    return $this->okResult($payload, $context, $this->masks($tool, $arguments));
+                }
+            }
+
+            try {
+                return $this->okResult($tool->execute($arguments, $context), $context, $this->masks($tool, $arguments));
+            } catch (ToolException $e) {
+                $status = 'error';
+                $errorMessage = $e->getMessage();
+
+                return $this->errorResult($e);
+            } catch (\Throwable $e) {
+                $status = 'error';
+                $errorMessage = $e::class . ': ' . $e->getMessage();
+
+                return [
+                    'content' => [['type' => 'text', 'text' => 'Internal error while running the tool. Details are in the Dharma MCP audit log.']],
+                    'isError' => true,
+                ];
+            }
+        } finally {
+            if ($session !== null) {
+                if ($previousUser === null) {
+                    $session->remove('user');
+                } else {
+                    $session->set('user', $previousUser);
+                }
+            }
         }
     }
 

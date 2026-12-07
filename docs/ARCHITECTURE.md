@@ -91,7 +91,7 @@ final class ArticlesListTool extends AbstractContentTool
 
 ## 5. Аутентификация
 
-- **Токены** (`#__dharma_mcp_tokens`): SHA-256, области, срок, IP, пользователь Joomla. После успеха пользователь токена становится текущим (`$app->loadIdentity`).
+- **Токены** (`#__dharma_mcp_tokens`): SHA-256, области, срок, IP, пользователь Joomla. После успеха пользователь токена становится текущим (`$app->loadIdentity`), а на время вызова инструмента временно подставляется и в сессию с восстановлением прежнего состояния в `finally` (для `ComponentHelper::filterText()`, `FieldsHelper` и других API Joomla, использующих `Factory::getUser()`).
 - **OAuth 2.1** (`Site\Oauth\OauthServer`, `OauthController`, страница согласия `tmpl/authorize`):
   - метаданные: `/.well-known/oauth-protected-resource` (RFC 9728), `/.well-known/oauth-authorization-server` (RFC 8414);
   - `/oauth/register` (RFC 7591), `/oauth/authorize` (вход Joomla + экран согласия), `/oauth/token`;
