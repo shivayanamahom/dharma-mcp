@@ -12,6 +12,7 @@ final class ScopeCatalog
             'radicalmart' => ['radicalmart:read', 'radicalmart:write'],
             'clinic' => ['clinic:read', 'clinic:write'],
             'sanatorium' => ['sanatorium:read', 'sanatorium:write'],
+            'slider' => ['slider:read', 'slider:write'],
             'content' => ['content:read', 'content:write'],
             'template' => ['template:read', 'template:write'],
             'system' => ['system:read', 'system:write'],

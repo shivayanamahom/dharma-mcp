@@ -46,6 +46,7 @@ final class OauthServer
         'radicalmart:read' => false, 'radicalmart:write' => false,
         'clinic:read' => false, 'clinic:write' => false,
         'sanatorium:read' => false, 'sanatorium:write' => false,
+        'slider:read' => false, 'slider:write' => false,
         'content:read' => false, 'content:write' => false,
         'template:read' => true, 'template:write' => true,
         'system:read' => true, 'system:write' => true,

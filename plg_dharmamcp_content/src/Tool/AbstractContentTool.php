@@ -86,6 +86,26 @@ abstract class AbstractContentTool extends AbstractTool
         return $images;
     }
 
+    /** Стандартные ключи параметра images статьи Joomla (`com_content` + `mod_articles`). */
+    protected const IMAGE_DEFAULTS = [
+        'image_intro' => '',
+        'image_intro_alt' => '',
+        'imgclass_intro' => '',
+        'float_intro' => '',
+        'image_intro_caption' => '',
+        'image_fulltext' => '',
+        'image_fulltext_alt' => '',
+        'imgclass_fulltext' => '',
+        'float_fulltext' => '',
+        'image_fulltext_caption' => '',
+    ];
+
+    /** Объединяет новые поля картинок с текущими и стандартными ключами Joomla (во избежание Undefined property в mod_articles). */
+    protected static function mergeImages(array $changes, array $current = []): array
+    {
+        return $changes + $current + self::IMAGE_DEFAULTS;
+    }
+
     /** Текущие картинки статьи (параметр images приходит из модели строкой JSON или массивом). */
     protected static function currentImages(object $article): array
     {

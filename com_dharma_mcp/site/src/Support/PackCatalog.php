@@ -19,12 +19,13 @@ use Joomla\Database\ParameterType;
  */
 final class PackCatalog
 {
-    /** Набор => [компонент, из-за которого он нужен (null — всегда доступен), опасный]. */
+    /** Набор => [компонент или 'module:<element>', из-за которого он нужен (null — всегда доступен), опасный]. */
     public const PACKS = [
         'shop' => ['com_dharmashop', false],
         'radicalmart' => ['com_radicalmart', false],
         'clinic' => ['com_dharmaclinic', false],
         'sanatorium' => ['com_dharmasanatorium', false],
+        'slider' => ['module:mod_dharma_slider', false],
         'content' => [null, false],
         'template' => [null, true],
         'system' => [null, true],
@@ -35,12 +36,30 @@ final class PackCatalog
         return 'pack_' . $key;
     }
 
-    /** Есть ли продукт, для которого предназначен набор. */
+    /** Есть ли продукт (компонент или сайт-модуль с префиксом module:), для которого предназначен набор. */
     public static function available(string $key): bool
     {
-        $component = self::PACKS[$key][0] ?? null;
+        $target = self::PACKS[$key][0] ?? null;
+        if ($target === null) {
+            return true;
+        }
+        if (str_starts_with($target, 'module:')) {
+            $element = substr($target, 7);
+            $db = Factory::getContainer()->get(DatabaseInterface::class);
+            $type = 'module';
+            $query = $db->createQuery()
+                ->select($db->quoteName('enabled'))
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('type') . ' = :type')
+                ->where($db->quoteName('client_id') . ' = 0')
+                ->where($db->quoteName('element') . ' = :element')
+                ->bind(':type', $type, ParameterType::STRING)
+                ->bind(':element', $element, ParameterType::STRING);
 
-        return $component === null || ComponentHelper::isEnabled($component);
+            return (int) $db->setQuery($query)->loadResult() === 1;
+        }
+
+        return ComponentHelper::isEnabled($target);
     }
 
     public static function dangerous(string $key): bool

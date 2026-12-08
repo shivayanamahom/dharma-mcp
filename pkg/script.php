@@ -23,7 +23,7 @@ return new class () implements InstallerScriptInterface {
      * Наборы, включаемые при первой установке. «Шаблон» и «Система» дают доступ к файлам и настройкам сайта,
      * поэтому остаются выключенными: их включает администратор осознанно (Плагины → группа dharmamcp).
      */
-    private const ENABLE_ON_INSTALL = [['system', 'dharmamcp'], ['dharmamcp', 'shop'], ['dharmamcp', 'radicalmart'], ['dharmamcp', 'clinic'], ['dharmamcp', 'sanatorium'], ['dharmamcp', 'content']];
+    private const ENABLE_ON_INSTALL = [['system', 'dharmamcp'], ['dharmamcp', 'shop'], ['dharmamcp', 'radicalmart'], ['dharmamcp', 'clinic'], ['dharmamcp', 'sanatorium'], ['dharmamcp', 'slider'], ['dharmamcp', 'content']];
 
     public function install(InstallerAdapter $adapter): bool
     {
@@ -69,6 +69,15 @@ return new class () implements InstallerScriptInterface {
 
         $radicalmartInstalled = \Joomla\CMS\Component\ComponentHelper::isEnabled('com_radicalmart');
         $clinicInstalled      = \Joomla\CMS\Component\ComponentHelper::isEnabled('com_dharmaclinic');
+        $sliderInstalled      = (int) $db->setQuery(
+            $db->createQuery()
+                ->select('COUNT(*)')
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('type') . ' = ' . $db->quote('module'))
+                ->where($db->quoteName('client_id') . ' = 0')
+                ->where($db->quoteName('element') . ' = ' . $db->quote('mod_dharma_slider'))
+                ->where($db->quoteName('enabled') . ' = 1')
+        )->loadResult() > 0;
 
         foreach (self::ENABLE_ON_INSTALL as [$folder, $element]) {
             if ($element === 'shop' && !$shopInstalled) {
@@ -84,6 +93,10 @@ return new class () implements InstallerScriptInterface {
             }
 
             if ($element === 'sanatorium' && !\Joomla\CMS\Component\ComponentHelper::isEnabled('com_dharmasanatorium')) {
+                continue;
+            }
+
+            if ($element === 'slider' && !$sliderInstalled) {
                 continue;
             }
 

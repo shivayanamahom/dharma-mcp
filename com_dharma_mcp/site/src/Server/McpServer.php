@@ -50,6 +50,7 @@ final class McpServer
         . 'When a tool answers status "confirmation_required", show the preview to the user and call the same tool again with identical '
         . 'arguments plus confirm_code only after the user agrees. Prefer drafts (unpublished) and let the owner publish. '
         . 'For RadicalMart use radicalmart.info and radicalmart.entities first; radicalmart:* scopes are independent from shop:* (Dharma Shop). '
+        . 'For Dharma Slider modules use slider.info and slider.list first; slider.get shows slides and button defaults; existing menu assignments are preserved unless menu_assignment is passed. '
         . 'Always paginate lists (limit/offset). Answer the user in the language they write in.';
 
     public function __construct(

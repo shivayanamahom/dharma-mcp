@@ -1,5 +1,15 @@
 # Журнал изменений
 
+## 0.9.0 — 2026-12-08
+
+- **Новый набор «Слайдер» (`plg_dharmamcp_slider`)** для полного управления модулями `mod_dharma_slider`:
+  - Диагностика окружения (`slider.info`): версия модуля, активный шаблон, наличие override, дефолтные CSS-классы кнопок шаблона, доступные макеты и позиции.
+  - Чтение (`slider.list`, `slider.get`): список слайдеров и детальный разбор каждого слайда (цвета, фон, подложка текста `text_shade`, режим чек-листа `• `, обе кнопки и проверка файлов изображений).
+  - Создание и настройки (`slider.create`, `slider.update_settings`, `slider.set_state`, `slider.image_upload`): создание черновиков (`unpublished`), загрузка изображений в `images/dharma-mcp/slider`, изменение настроек (`autoplay`, `interval`, `layout`, `moduleclass_sfx`, кэш, `menu_assignment` с сохранением `#__modules_menu` при пропуске параметра) и смена состояния.
+  - Управление слайдами (`slider.slide_add`, `slider.slide_update`, `slider.slides_reorder`, `slider.slide_remove`): вставка на нужную позицию `insert_at`, частичное обновление с `move_to`, поддержка `checklist_items`, перестановка по индексам и подтверждаемое удаление (`Access::Danger`).
+- `PackCatalog` теперь поддерживает модули сайта (`module:<element>`) для автоматического определения доступности набора `slider` без зависимости от `plg_dharmamcp_content`.
+- `articles.create` / `articles.update` (`plg_dharmamcp_content`): при сохранении `images` статьи всегда заполняются все стандартные ключи Joomla (`float_intro`, `float_fulltext`, `imgclass_*`, `*_caption`), чтобы модуль `mod_articles` на PHP 8.2+ не выдавал `Undefined property: stdClass::$float_intro`.
+
 ## 0.8.4 — 2026-12-07
 
 - Исправлено сохранение HTML-разметки через формы и модели Joomla во всех наборах инструментов (включая «Санаторий», «Клиника», «Магазин» и RadicalMart): `ComponentHelper::filterText()` и другие API Joomla, вызывающие `Factory::getUser()`, раньше видели пустую сессию (гостя) и удаляли теги из описаний. Теперь `McpServer` временно подставляет пользователя токена в сессию на время вызова инструмента и восстанавливает исходное состояние в `finally`.

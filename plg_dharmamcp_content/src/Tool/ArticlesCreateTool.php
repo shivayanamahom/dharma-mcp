@@ -81,7 +81,7 @@ final class ArticlesCreateTool extends AbstractContentTool
             'metadesc' => self::optionalString($arguments, 'meta_description') ?? '',
             'metakey' => self::optionalString($arguments, 'meta_keywords') ?? '',
             'created_by' => (int) $context->user()->id,
-            'images' => $images,
+            'images' => self::mergeImages($images),
             'urls' => [],
             'attribs' => [],
             'metadata' => [],

@@ -12,6 +12,7 @@
 | `plg_dharmamcp_radicalmart` | плагин `dharmamcp` | отдельный набор RadicalMart |
 | `plg_dharmamcp_clinic` | плагин `dharmamcp` | набор «Клиника» |
 | `plg_dharmamcp_sanatorium` | плагин `dharmamcp` | набор «Санаторий» |
+| `plg_dharmamcp_slider` | плагин `dharmamcp` | набор «Слайдер» (`mod_dharma_slider`) |
 | `plg_dharmamcp_content` | плагин `dharmamcp` | набор «Материалы и меню» |
 | `plg_dharmamcp_template` | плагин `dharmamcp` | набор «Шаблон» |
 | `plg_dharmamcp_system` | плагин `dharmamcp` | набор «Система» |

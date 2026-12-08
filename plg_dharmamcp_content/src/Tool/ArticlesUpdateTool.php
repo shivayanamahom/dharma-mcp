@@ -166,8 +166,8 @@ final class ArticlesUpdateTool extends AbstractContentTool
         }
 
         if (isset($changes['images'])) {
-            // Параметр images сохраняется целиком: подмешиваем к текущим, чтобы не потерять остальные (выравнивание, подписи).
-            $changes['images'] = $changes['images'] + self::currentImages($article);
+            // Параметр images сохраняется целиком: подмешиваем к текущим и стандартным ключам Joomla (float_intro и др.).
+            $changes['images'] = self::mergeImages($changes['images'], self::currentImages($article));
         }
 
         $model = $context->model('com_content', 'Article');
