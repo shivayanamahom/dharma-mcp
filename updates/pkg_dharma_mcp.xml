@@ -6,12 +6,12 @@
 		<element>pkg_dharma_mcp</element>
 		<type>package</type>
 		<client>site</client>
-		<version>0.9.0</version>
-		<infourl title="Dharma MCP 0.9.0">https://github.com/shivayanamahom/dharma-mcp/releases/tag/v0.9.0</infourl>
+		<version>0.9.1</version>
+		<infourl title="Dharma MCP 0.9.1">https://github.com/shivayanamahom/dharma-mcp/releases/tag/v0.9.1</infourl>
 		<downloads>
-			<downloadurl type="full" format="zip">https://github.com/shivayanamahom/dharma-mcp/releases/download/v0.9.0/pkg_dharma_mcp-0.9.0.zip</downloadurl>
+			<downloadurl type="full" format="zip">https://github.com/shivayanamahom/dharma-mcp/releases/download/v0.9.1/pkg_dharma_mcp-0.9.1.zip</downloadurl>
 		</downloads>
-		<sha256>d073a6c0269955f372a7e4d8e2bb038f8d04d2ad4f9fc699b0fad037124940a0</sha256>
+		<sha256>37e407fb993e216115701bcbf40670b8f739893acf281d5181d729814e0a61f1</sha256>
 		<tags>
 			<tag>stable</tag>
 		</tags>
