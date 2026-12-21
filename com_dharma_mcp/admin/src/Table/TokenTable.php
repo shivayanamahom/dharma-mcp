@@ -29,6 +29,7 @@ class TokenTable extends Table
     public function __construct(DatabaseInterface $db)
     {
         parent::__construct('#__dharma_mcp_tokens', 'id', $db);
+        $this->setColumnAlias('published', 'state');
     }
 
     public function check(): bool
